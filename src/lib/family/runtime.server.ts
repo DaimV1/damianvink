@@ -18,10 +18,11 @@ export function createFamilyRuntime(db: Query, database: BetterAuthOptions['data
  const digest=(v:string)=>createHmac('sha256',config.secret).update(v).digest('hex');
  const auth=betterAuth({database,baseURL:config.origin,basePath:'/api/family-auth',secret:config.secret,trustedOrigins:[config.origin],
    advanced:{cookiePrefix:'family-portal',useSecureCookies:config.secure,defaultCookieAttributes:{httpOnly:true,secure:config.secure,sameSite:'lax',path:'/'}},
+   emailAndPassword:{enabled:true,requireEmailVerification:true,minPasswordLength:12,maxPasswordLength:128,revokeSessionsOnPasswordReset:true},
    session:{expiresIn:60*60*24*7,updateAge:60*60*24,cookieCache:{enabled:false}},
-   rateLimit:{enabled:true,window:60,max:30},
+   rateLimit:{enabled:true,window:60,max:30,customRules:{'/sign-in/email':{window:60,max:8}}},
    plugins:[emailOTP({otpLength:8,expiresIn:300,allowedAttempts:3,storeOTP:{hash:async otp=>digest('otp:'+otp)},rateLimit:{window:60,max:6},
-     sendVerificationOTP:async ({email,otp,type})=>{if(type!=='sign-in')throw Error('Unsupported request');await send(email,otp);}})]});
+     sendVerificationOTP:async ({email,otp,type})=>{if(type!=='sign-in'&&type!=='forget-password')throw Error('Unsupported request');await send(email,otp);}})]});
  async function count(key:string,max:number,windowSeconds:number) {
    const bucket=Math.floor(Date.now()/1000/windowSeconds);
    const r=await db<{count:number}>(`INSERT INTO family_rate(key,bucket,count) VALUES ($1,$2,1) ON CONFLICT(key) DO UPDATE SET bucket=EXCLUDED.bucket,count=CASE WHEN family_rate.bucket=EXCLUDED.bucket THEN family_rate.count+1 ELSE 1 END RETURNING count`,[digest(key),bucket]);
@@ -33,23 +34,25 @@ export function createFamilyRuntime(db: Query, database: BetterAuthOptions['data
    const email=s.user.email.toLowerCase();
    const admin=email===adminEmail;
    const rows=admin?[]:await db<{status:string}>(`SELECT status FROM family_access WHERE user_id=$1 AND email=$2`,[s.user.id,email]);
-   return {id:s.user.id,email,admin,status:admin?'approved':rows[0]?.status??'pending'};
+   const pass=await db<{has_password:boolean}>(`SELECT EXISTS(SELECT 1 FROM "account" WHERE "userId"=$1 AND "providerId"='credential' AND password IS NOT NULL) AS has_password`,[s.user.id]);
+   return {id:s.user.id,email,admin,status:admin?'approved':rows[0]?.status??'pending',hasPassword:pass[0]?.has_password===true};
  }
  async function authHandler(req:Request) {
    if(!safeRequest(req,config.origin))return json({error:'Verboden'},403);
    const p=new URL(req.url).pathname;
-   if(req.method!=='POST' || !['/api/family-auth/email-otp/send-verification-otp','/api/family-auth/sign-in/email-otp','/api/family-auth/sign-out'].includes(p))return json({error:'Niet gevonden'},404);
+   if(req.method!=='POST' || !['/api/family-auth/email-otp/send-verification-otp','/api/family-auth/sign-in/email-otp','/api/family-auth/sign-in/email','/api/family-auth/email-otp/request-password-reset','/api/family-auth/email-otp/reset-password','/api/family-auth/sign-out'].includes(p))return json({error:'Niet gevonden'},404);
    if(p.endsWith('/sign-out'))return wrapResponse(await auth.handler(req));
    if(!req.headers.get('content-type')?.includes('application/json'))return json({error:'Ongeldig verzoek'},400);
    const raw=await req.text(); if(raw.length>1500)return json({error:'Ongeldig verzoek'},400);
    let b:Record<string,unknown>;try{b=JSON.parse(raw);if(!b||typeof b!=='object'||Array.isArray(b))throw Error();}catch{return json({error:'Ongeldig verzoek'},400);}
    if(!isEmail(b.email))return json({error:'Ongeldig e-mailadres'},400);
    const email=b.email.trim().toLowerCase();
-   const sendOnly=p.endsWith('/send-verification-otp');
-   const allowed=sendOnly?await count('send:'+email,3,900)&&await count('send-global',60,900):await count('verify:'+email,12,900);
+   const sendOtp=p.endsWith('/send-verification-otp'),requestReset=p.endsWith('/request-password-reset'),sendOnly=sendOtp||requestReset,passwordLogin=p.endsWith('/sign-in/email'),resetPassword=p.endsWith('/reset-password');
+   const allowed=sendOnly?await count('send:'+email,3,900)&&await count('send-global',60,900):passwordLogin?await count('password:'+email,8,900):await count('verify:'+email,12,900);
    if(!allowed)return json({error:'Te veel pogingen, probeer het later opnieuw.'},429);
-   if(!sendOnly&&(typeof b.otp!=='string'||!/^\d{8}$/.test(b.otp)))return json({error:'Ongeldige code'},400);
-   const clean=sendOnly?{email,type:'sign-in'}:{email,otp:b.otp,name:typeof b.name==='string'?b.name.slice(0,100):''};
+   if(!sendOnly&&!passwordLogin&&(typeof b.otp!=='string'||!/^\d{8}$/.test(b.otp)))return json({error:'Ongeldige code'},400);
+   if((passwordLogin||resetPassword)&&(typeof b.password!=='string'||b.password.length>128||b.password.length<(resetPassword?12:1)))return json({error:resetPassword?'Kies een wachtwoord van minimaal 12 tekens.':'Ongeldige inloggegevens.'},400);
+   const clean=sendOtp?{email,type:'sign-in'}:requestReset?{email}:passwordLogin?{email,password:b.password}:resetPassword?{email,otp:b.otp,password:b.password}:{email,otp:b.otp,name:typeof b.name==='string'?b.name.slice(0,100):''};
    const h=new Headers(req.headers); h.delete('content-length');
    const r=await auth.handler(new Request(req.url,{method:'POST',headers:h,body:JSON.stringify(clean)}));
    // Notify the owner only after genuine email verification, once per pending account.
@@ -68,14 +71,23 @@ export function createFamilyRuntime(db: Query, database: BetterAuthOptions['data
    }
    // Only retain the session cookie: no bearer tokens or identifiers in the response.
    if(r.ok){const headers=new Headers(r.headers);for(const [k,v] of Object.entries(PRIVATE_HEADERS))headers.set(k,v);headers.delete('content-length');return new Response(JSON.stringify({ok:true}),{status:200,headers});}
-   return json({error:sendOnly?'Versturen mislukt. Probeer het later opnieuw.':'Ongeldige of verlopen code.'},r.status);
+   return json({error:sendOnly?'Versturen mislukt. Probeer het later opnieuw.':passwordLogin?'E-mailadres of wachtwoord onjuist.':'Ongeldige of verlopen code.'},r.status);
  }
  async function handler(req:Request) {
    if(!safeRequest(req,config.origin))return json({error:'Verboden'},403);
    const path=new URL(req.url).pathname.replace(/^\/api\/family\//,'');
    const user=await actor(req);
-   if(path==='me'&&req.method==='GET')return json(user?{email:user.email,admin:user.admin,status:user.status}:{status:'signed-out'});
+   if(path==='me'&&req.method==='GET')return json(user?{email:user.email,admin:user.admin,status:user.status,hasPassword:user.hasPassword}:{status:'signed-out'});
    if(!user)return json({error:'Inloggen vereist'},401);
+   if(path==='password'&&req.method==='POST'){
+     if(user.hasPassword)return json({error:'Je hebt al een wachtwoord. Gebruik wachtwoord vergeten om het te wijzigen.'},409);
+     if(!await count('set-password:'+user.id,3,900))return json({error:'Te veel pogingen.'},429);
+     const raw=await req.text();if(raw.length>1500)return json({error:'Ongeldige invoer'},400);
+     let b:{password?:unknown};try{b=JSON.parse(raw);}catch{return json({error:'Ongeldige invoer'},400);}
+     if(!b||typeof b.password!=='string'||b.password.length<12||b.password.length>128)return json({error:'Kies een wachtwoord van 12 tot 128 tekens.'},400);
+     try { await auth.api.setPassword({headers:req.headers,body:{newPassword:b.password}});return json({ok:true}); }
+     catch {return json({error:'Wachtwoord instellen mislukt. Log zo nodig opnieuw in met een code.'},400);}
+   }
    if(path.startsWith('admin/')) {
      if(!user.admin)return json({error:'Alleen beheerder'},403);
      if(path==='admin/members'&&req.method==='GET'){
