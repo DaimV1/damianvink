@@ -19,11 +19,12 @@
     "preview:stop": "node scripts/preview.mjs stop",
     "typecheck": "tsc --noEmit",
     "check:auth": "node scripts/check-auth-invariant.mjs",
-    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/auth/gate-identity.test.ts src/lib/pm/workspace.test.ts src/lib/toolkit/toolkit.test.ts src/lib/lab/bracket.test.ts src/lib/lab/vessels.test.ts src/lib/lab/evolution.test.ts src/lib/lab/chladni.test.ts src/lib/lab/sonic.test.ts",
+    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/auth/gate-identity.test.ts src/lib/pm/workspace.test.ts src/lib/toolkit/toolkit.test.ts src/lib/lab/bracket.test.ts src/lib/lab/vessels.test.ts src/lib/lab/evolution.test.ts src/lib/lab/chladni.test.ts src/lib/lab/sonic.test.ts && npm run test:family",
     "lint": "eslint .",
     "format": "prettier --write .",
     "feedback:list": "node scripts/feedback-list.mjs",
-    "og:assets": "node scripts/og-assets.mjs"
+    "og:assets": "node scripts/og-assets.mjs",
+    "test:family": "node --experimental-transform-types --test scripts/family-portal.test.mts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.4",
@@ -53,6 +54,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.20.0",
+    "@neondatabase/serverless": "^1.2.2",
     "@types/node": "^22.16.5",
     "@types/pg": "^8.11.10",
     "@types/react": "^19.2.0",

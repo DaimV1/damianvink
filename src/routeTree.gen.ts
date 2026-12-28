@@ -18,6 +18,7 @@ import { Route as PodcastRouteImport } from './routes/podcast'
 import { Route as ProjectRouteImport } from './routes/project'
 import { Route as ProjectenRouteImport } from './routes/projecten'
 import { Route as SpelRouteImport } from './routes/spel'
+import { Route as StamboomRouteImport } from './routes/stamboom'
 import { Route as ApiOgRouteImport } from './routes/api/og'
 import { Route as BlogIndexRouteImport } from './routes/blog/index'
 import { Route as BlogUsbCLabtafelMhsRouteImport } from './routes/blog/usb-c-labtafel-mhs'
@@ -37,6 +38,8 @@ import { Route as ToolkitORinggroefRouteImport } from './routes/toolkit/o-ringgr
 import { Route as ToolkitPassingenRouteImport } from './routes/toolkit/passingen'
 import { Route as ToolkitSeegerringGroefRouteImport } from './routes/toolkit/seegerring-groef'
 import { Route as ToolkitSpiebaanTolerantiesRouteImport } from './routes/toolkit/spiebaan-toleranties'
+import { Route as ApiFamilyAuthSplatRouteImport } from './routes/api/family-auth/$'
+import { Route as ApiFamilySplatRouteImport } from './routes/api/family/$'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -81,6 +84,11 @@ const ProjectenRoute = ProjectenRouteImport.update({
 const SpelRoute = SpelRouteImport.update({
   id: '/spel',
   path: '/spel',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StamboomRoute = StamboomRouteImport.update({
+  id: '/stamboom',
+  path: '/stamboom',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiOgRoute = ApiOgRouteImport.update({
@@ -180,6 +188,16 @@ const ToolkitSpiebaanTolerantiesRoute =
     path: '/toolkit/spiebaan-toleranties',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiFamilyAuthSplatRoute = ApiFamilyAuthSplatRouteImport.update({
+  id: '/api/family-auth/$',
+  path: '/api/family-auth/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiFamilySplatRoute = ApiFamilySplatRouteImport.update({
+  id: '/api/family/$',
+  path: '/api/family/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -191,6 +209,7 @@ export interface FileRoutesByFullPath {
   '/project': typeof ProjectRoute
   '/projecten': typeof ProjectenRoute
   '/spel': typeof SpelRoute
+  '/stamboom': typeof StamboomRoute
   '/api/og': typeof ApiOgRoute
   '/blog/usb-c-labtafel-mhs': typeof BlogUsbCLabtafelMhsRoute
   '/toolkit/bevestigers': typeof ToolkitBevestigersRoute
@@ -210,6 +229,8 @@ export interface FileRoutesByFullPath {
   '/toolkit/spiebaan-toleranties': typeof ToolkitSpiebaanTolerantiesRoute
   '/blog/': typeof BlogIndexRoute
   '/toolkit/': typeof ToolkitIndexRoute
+  '/api/family-auth/$': typeof ApiFamilyAuthSplatRoute
+  '/api/family/$': typeof ApiFamilySplatRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -221,6 +242,7 @@ export interface FileRoutesByTo {
   '/project': typeof ProjectRoute
   '/projecten': typeof ProjectenRoute
   '/spel': typeof SpelRoute
+  '/stamboom': typeof StamboomRoute
   '/api/og': typeof ApiOgRoute
   '/blog/usb-c-labtafel-mhs': typeof BlogUsbCLabtafelMhsRoute
   '/toolkit/bevestigers': typeof ToolkitBevestigersRoute
@@ -240,6 +262,8 @@ export interface FileRoutesByTo {
   '/toolkit/spiebaan-toleranties': typeof ToolkitSpiebaanTolerantiesRoute
   '/blog': typeof BlogIndexRoute
   '/toolkit': typeof ToolkitIndexRoute
+  '/api/family-auth/$': typeof ApiFamilyAuthSplatRoute
+  '/api/family/$': typeof ApiFamilySplatRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -252,6 +276,7 @@ export interface FileRoutesById {
   '/project': typeof ProjectRoute
   '/projecten': typeof ProjectenRoute
   '/spel': typeof SpelRoute
+  '/stamboom': typeof StamboomRoute
   '/api/og': typeof ApiOgRoute
   '/blog/usb-c-labtafel-mhs': typeof BlogUsbCLabtafelMhsRoute
   '/toolkit/bevestigers': typeof ToolkitBevestigersRoute
@@ -271,6 +296,8 @@ export interface FileRoutesById {
   '/toolkit/spiebaan-toleranties': typeof ToolkitSpiebaanTolerantiesRoute
   '/blog/': typeof BlogIndexRoute
   '/toolkit/': typeof ToolkitIndexRoute
+  '/api/family-auth/$': typeof ApiFamilyAuthSplatRoute
+  '/api/family/$': typeof ApiFamilySplatRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -284,6 +311,7 @@ export interface FileRouteTypes {
     | '/project'
     | '/projecten'
     | '/spel'
+    | '/stamboom'
     | '/api/og'
     | '/blog/usb-c-labtafel-mhs'
     | '/toolkit/bevestigers'
@@ -303,6 +331,8 @@ export interface FileRouteTypes {
     | '/toolkit/spiebaan-toleranties'
     | '/blog/'
     | '/toolkit/'
+    | '/api/family-auth/$'
+    | '/api/family/$'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -314,6 +344,7 @@ export interface FileRouteTypes {
     | '/project'
     | '/projecten'
     | '/spel'
+    | '/stamboom'
     | '/api/og'
     | '/blog/usb-c-labtafel-mhs'
     | '/toolkit/bevestigers'
@@ -333,6 +364,8 @@ export interface FileRouteTypes {
     | '/toolkit/spiebaan-toleranties'
     | '/blog'
     | '/toolkit'
+    | '/api/family-auth/$'
+    | '/api/family/$'
   id:
     | '__root__'
     | '/'
@@ -344,6 +377,7 @@ export interface FileRouteTypes {
     | '/project'
     | '/projecten'
     | '/spel'
+    | '/stamboom'
     | '/api/og'
     | '/blog/usb-c-labtafel-mhs'
     | '/toolkit/bevestigers'
@@ -363,6 +397,8 @@ export interface FileRouteTypes {
     | '/toolkit/spiebaan-toleranties'
     | '/blog/'
     | '/toolkit/'
+    | '/api/family-auth/$'
+    | '/api/family/$'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -375,6 +411,7 @@ export interface RootRouteChildren {
   ProjectRoute: typeof ProjectRoute
   ProjectenRoute: typeof ProjectenRoute
   SpelRoute: typeof SpelRoute
+  StamboomRoute: typeof StamboomRoute
   ApiOgRoute: typeof ApiOgRoute
   BlogUsbCLabtafelMhsRoute: typeof BlogUsbCLabtafelMhsRoute
   ToolkitBevestigersRoute: typeof ToolkitBevestigersRoute
@@ -394,6 +431,8 @@ export interface RootRouteChildren {
   ToolkitSpiebaanTolerantiesRoute: typeof ToolkitSpiebaanTolerantiesRoute
   BlogIndexRoute: typeof BlogIndexRoute
   ToolkitIndexRoute: typeof ToolkitIndexRoute
+  ApiFamilyAuthSplatRoute: typeof ApiFamilyAuthSplatRoute
+  ApiFamilySplatRoute: typeof ApiFamilySplatRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -459,6 +498,13 @@ declare module '@tanstack/react-router' {
       path: '/spel'
       fullPath: '/spel'
       preLoaderRoute: typeof SpelRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/stamboom': {
+      id: '/stamboom'
+      path: '/stamboom'
+      fullPath: '/stamboom'
+      preLoaderRoute: typeof StamboomRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/og': {
@@ -594,6 +640,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ToolkitSpiebaanTolerantiesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/family-auth/$': {
+      id: '/api/family-auth/$'
+      path: '/api/family-auth/$'
+      fullPath: '/api/family-auth/$'
+      preLoaderRoute: typeof ApiFamilyAuthSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/family/$': {
+      id: '/api/family/$'
+      path: '/api/family/$'
+      fullPath: '/api/family/$'
+      preLoaderRoute: typeof ApiFamilySplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -607,6 +667,7 @@ const rootRouteChildren: RootRouteChildren = {
   ProjectRoute: ProjectRoute,
   ProjectenRoute: ProjectenRoute,
   SpelRoute: SpelRoute,
+  StamboomRoute: StamboomRoute,
   ApiOgRoute: ApiOgRoute,
   BlogUsbCLabtafelMhsRoute: BlogUsbCLabtafelMhsRoute,
   ToolkitBevestigersRoute: ToolkitBevestigersRoute,
@@ -626,6 +687,8 @@ const rootRouteChildren: RootRouteChildren = {
   ToolkitSpiebaanTolerantiesRoute: ToolkitSpiebaanTolerantiesRoute,
   BlogIndexRoute: BlogIndexRoute,
   ToolkitIndexRoute: ToolkitIndexRoute,
+  ApiFamilyAuthSplatRoute: ApiFamilyAuthSplatRoute,
+  ApiFamilySplatRoute: ApiFamilySplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -1,0 +1,25 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {readFile} from 'node:fs/promises';import {PGlite} from '@electric-sql/pglite';import {pgliteDialect} from '../src/lib/auth/pglite-dialect.ts';import {createFamilyRuntime} from '../src/lib/family/runtime.server.ts';
+const origin='http://localhost:8080',admin='owner@example.invalid',member='family@example.invalid';
+test('private portal: genuine OTP, pending, approval, role checks and revocation',async()=>{
+const pg=new PGlite();await pg.waitReady;for(const f of ['0001_auth.sql','0002_family.sql'])await pg.exec(await readFile(new URL('../migrations/family/'+f,import.meta.url),'utf8'));
+const db=async(sql,params=[])=> (await pg.query(sql,params)).rows;
+await pg.query('INSERT INTO family_asset(release,path,content_type,content) VALUES ($1,$2,$3,$4)',['test','data.js','application/javascript',new TextEncoder().encode('private fixture')]);
+await pg.query('INSERT INTO family_release(singleton,active_release) VALUES(true,$1)',['test']);
+// Optional real archive snapshot, kept strictly in this loopback test DB.
+const snapshot=process.env.FAMILY_TEST_SNAPSHOT;let expectedAsset='private fixture';
+if(snapshot){const {readdir}=await import('node:fs/promises');const {join}=await import('node:path');const files=['index.html','app.js','data.js','style.css','experience.js','mapdata.js','artifacts.js','museum.js'];for(const f of await readdir(join(snapshot,'artifacts')))if(/^[a-zA-Z0-9-]+\.jpg$/.test(f))files.push('artifacts/'+f);for(const path of files){const bytes=await readFile(join(snapshot,path));await pg.query('INSERT INTO family_asset(release,path,content_type,content) VALUES ($1,$2,$3,$4) ON CONFLICT(release,path) DO UPDATE SET content=EXCLUDED.content',['test',path,path.endsWith('.jpg')?'image/jpeg':'application/javascript',bytes]);}expectedAsset=(await readFile(join(snapshot,'data.js'))).toString();}
+const inbox=new Map();const rt=createFamilyRuntime(db,{dialect:pgliteDialect(()=>pg),type:'postgres'},{origin,secret:'test-only-not-production-0123456789-abcdefghijk',adminEmail:admin,secure:false},async(e,otp)=>{inbox.set(e,otp);});
+function req(path,body,cookie='',other={}){return new Request(origin+path,{method:body===undefined?'GET':'POST',headers:{...(body===undefined?{}:{'content-type':'application/json',origin}),...(cookie?{cookie}:{}),...other},...(body===undefined?{}:{body:JSON.stringify(body)})});}
+const api=(p,b,c='',h={})=>rt.handler(req('/api/family/'+p,b,c,h));const auth=(p,b,c='')=>rt.authHandler(req('/api/family-auth/'+p,b,c));
+async function login(email){let r=await auth('email-otp/send-verification-otp',{email});assert.equal(r.status,200);assert.ok(inbox.get(email));let bad=await auth('sign-in/email-otp',{email,otp:'00000000'});assert.notEqual(bad.status,200);r=await auth('sign-in/email-otp',{email,otp:inbox.get(email),name:'Test'});assert.equal(r.status,200);let cookie=r.headers.getSetCookie().map(s=>s.split(';')[0]).join('; ');assert.ok(cookie);assert.deepEqual(await r.json(),{ok:true});assert.notEqual((await auth('sign-in/email-otp',{email,otp:inbox.get(email)})).status,200);return cookie;}
+assert.equal((await api('tree/data.js')).status,401);assert.equal((await api('admin/members')).status,401);
+const u=await login(member);assert.equal((await (await api('me',undefined,u)).json()).status,'pending');assert.equal((await api('tree/data.js',undefined,u)).status,403);assert.equal((await api('admin/members',undefined,u)).status,403);assert.equal((await api('admin/decision',{id:'fake',status:'approved'},u)).status,403);
+const a=await login(admin);const rows=(await (await api('admin/members',undefined,a)).json()).members;assert.equal(rows.length,1);assert.equal(rows[0].email,member);assert.equal(rows[0].status,'pending');
+assert.equal((await api('admin/decision',{id:rows[0].id,status:'approved'},a,{origin:'https://evil.invalid'})).status,403);
+assert.equal((await api('admin/decision',{id:rows[0].id,status:'approved'},a)).status,200);let data=await api('tree/data.js',undefined,u);assert.equal(data.status,200);assert.equal((await data.text())===expectedAsset,true);assert.match(data.headers.get('cache-control'),/no-store/);
+assert.equal((await api('tree/../../private',undefined,u)).status,404);assert.equal((await api('tree/data.js',undefined,'bad=cookie')).status,401);
+if(snapshot){for(const path of ['index.html','app.js','mapdata.js','artifacts.js',(await (await import('node:fs/promises')).readdir(snapshot+'/artifacts')).filter(f=>/^[a-zA-Z0-9-]+\.jpg$/.test(f)).map(f=>'artifacts/'+f)[0]])assert.equal((await api('tree/'+path,undefined,u)).status,200);}
+assert.equal((await api('admin/decision',{id:rows[0].id,status:'revoked'},a)).status,200);assert.equal((await api('tree/data.js',undefined,u)).status,403);assert.equal((await (await api('me',undefined,u)).json()).status,'revoked');
+assert.equal((await auth('sign-out',{},a)).status,200);assert.equal((await api('admin/members',undefined,a)).status,401);
+assert.equal((await db('SELECT count(*)::int count FROM family_access_audit'))[0].count,2);await pg.close();
+});

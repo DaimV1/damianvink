@@ -96,6 +96,14 @@ function Home() {
               link="Marathon"
               meta={tx(locale, "Logboek", "Log")}
             />
+            <Door
+              num="04"
+              title={tx(locale, "Stamboom", "Family tree")}
+              body={tx(locale, "Ontdek onze familiegeschiedenis in het privé-familiearchief. Toegang na goedkeuring.", "Explore our family history in the private family archive. Access by approval.")}
+              href="/stamboom"
+              link={tx(locale, "Inloggen", "Sign in")}
+              meta={tx(locale, "Privé familiearchief", "Private family archive")}
+            />
           </div>
         </section>
 
@@ -134,7 +142,7 @@ function Door({
   link: string;
   meta: string;
 }) {
-  const external = href.startsWith("http");
+  const external = href.startsWith("http") || href === "/stamboom"; // Full-page navigation to the standalone secure portal.
   const linkClassName = "mt-4 flex items-center justify-between gap-3 border-t border-line pt-4 text-sm";
   const linkContent = (
     <>
