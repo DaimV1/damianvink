@@ -5,6 +5,7 @@ import { createHmac } from 'node:crypto';
 export type Query = <T>(sql: string, params?: unknown[]) => Promise<T[]>;
 export type Config = { origin: string; secret: string; adminEmail: string; secure: boolean };
 export type Mailer = (email: string, otp: string) => Promise<void>;
+export type RequestNotifier = (member: {id:string;email:string;name:string}) => Promise<void>;
 type Member = { id: string; email: string; name: string; status: string; decided_at?: string };
 const ASSETS = /^(?:index\.html|app\.js|data\.js|style\.css|experience\.js|mapdata\.js|artifacts\.js|museum\.js|artifacts\/[a-zA-Z0-9-]+\.jpg)$/;
 const PRIVATE_HEADERS = { 'Cache-Control':'private, no-store, max-age=0', 'Pragma':'no-cache', 'X-Robots-Tag':'noindex, nofollow, noarchive', 'Referrer-Policy':'no-referrer', 'X-Content-Type-Options':'nosniff', 'X-Frame-Options':'DENY' };
@@ -12,7 +13,7 @@ const json = (body: unknown, status=200) => Response.json(body,{status,headers:P
 function wrapResponse(r: Response) { const h=new Headers(r.headers); for(const [k,v] of Object.entries(PRIVATE_HEADERS))h.set(k,v); return new Response(r.body,{status:r.status,statusText:r.statusText,headers:h}); }
 function isEmail(e:unknown):e is string { return typeof e==='string' && e.length<=254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e); }
 function safeRequest(req:Request, origin:string) { const site=req.headers.get('sec-fetch-site'); if(site && !['same-origin','none'].includes(site))return false; return req.method==='GET' || req.headers.get('origin')===origin; }
-export function createFamilyRuntime(db: Query, database: BetterAuthOptions['database'], config:Config, send:Mailer) {
+export function createFamilyRuntime(db: Query, database: BetterAuthOptions['database'], config:Config, send:Mailer, notify?:RequestNotifier) {
  const adminEmail=config.adminEmail.toLowerCase();
  const digest=(v:string)=>createHmac('sha256',config.secret).update(v).digest('hex');
  const auth=betterAuth({database,baseURL:config.origin,basePath:'/api/family-auth',secret:config.secret,trustedOrigins:[config.origin],
@@ -51,6 +52,20 @@ export function createFamilyRuntime(db: Query, database: BetterAuthOptions['data
    const clean=sendOnly?{email,type:'sign-in'}:{email,otp:b.otp,name:typeof b.name==='string'?b.name.slice(0,100):''};
    const h=new Headers(req.headers); h.delete('content-length');
    const r=await auth.handler(new Request(req.url,{method:'POST',headers:h,body:JSON.stringify(clean)}));
+   // Notify the owner only after genuine email verification, once per pending account.
+   if(r.ok&&!sendOnly&&notify) {
+     try {
+       const body=await r.clone().json() as {user?:{id:string;email:string;name:string;emailVerified:boolean}};
+       const u=body.user;
+       if(u?.emailVerified&&u.email.toLowerCase()!==adminEmail) {
+         const claim=await db<{user_id:string}>(`INSERT INTO family_request_notification(user_id) SELECT id FROM "user" WHERE id=$1 AND "emailVerified"=true AND NOT EXISTS(SELECT 1 FROM family_access WHERE user_id=$1) ON CONFLICT(user_id) DO UPDATE SET claim_at=now() WHERE family_request_notification.sent_at IS NULL AND family_request_notification.claim_at < now() - interval '5 minutes' RETURNING user_id`,[u.id]);
+         if(claim.length) {
+           try{await notify({id:u.id,email:u.email,name:u.name});await db(`UPDATE family_request_notification SET sent_at=now() WHERE user_id=$1`,[u.id]);}
+           catch{await db(`UPDATE family_request_notification SET claim_at=now()-interval '10 minutes' WHERE user_id=$1 AND sent_at IS NULL`,[u.id]);}
+         }
+       }
+     } catch { /* A notification outage must not open the archive or interrupt login. */ }
+   }
    // Only retain the session cookie: no bearer tokens or identifiers in the response.
    if(r.ok){const headers=new Headers(r.headers);for(const [k,v] of Object.entries(PRIVATE_HEADERS))headers.set(k,v);headers.delete('content-length');return new Response(JSON.stringify({ok:true}),{status:200,headers});}
    return json({error:sendOnly?'Versturen mislukt. Probeer het later opnieuw.':'Ongeldige of verlopen code.'},r.status);
