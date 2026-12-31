@@ -7,7 +7,7 @@ export type Config = { origin: string; secret: string; adminEmail: string; secur
 export type Mailer = (email: string, otp: string) => Promise<void>;
 export type RequestNotifier = (member: {id:string;email:string;name:string}) => Promise<void>;
 type Member = { id: string; email: string; name: string; status: string; decided_at?: string };
-const ASSETS = /^(?:index\.html|app\.js|data\.js|style\.css|experience\.js|mapdata\.js|artifacts\.js|museum\.js|artifacts\/[a-zA-Z0-9-]+\.jpg)$/;
+const ASSETS = /^(?:index\.html|app\.js|data\.js|style\.css|experience\.js|mapdata\.js|artifacts\.js|museum\.js|onderzoek\.js|artifacts\/[a-zA-Z0-9-]+\.jpg)$/;
 const PRIVATE_HEADERS = { 'Cache-Control':'private, no-store, max-age=0', 'Pragma':'no-cache', 'X-Robots-Tag':'noindex, nofollow, noarchive', 'Referrer-Policy':'no-referrer', 'X-Content-Type-Options':'nosniff', 'X-Frame-Options':'DENY' };
 const json = (body: unknown, status=200) => Response.json(body,{status,headers:PRIVATE_HEADERS});
 function wrapResponse(r: Response) { const h=new Headers(r.headers); for(const [k,v] of Object.entries(PRIVATE_HEADERS))h.set(k,v); return new Response(r.body,{status:r.status,statusText:r.statusText,headers:h}); }
